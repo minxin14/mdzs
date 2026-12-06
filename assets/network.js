@@ -27,7 +27,7 @@
   fillSelect(sizeSelect, [['', '（固定大小）'], ...data.numericColumns.map(c => [c, c])], data.defaultSize || '');
   // 預設選取第一個分群演算法（若無則不上色）
   const defaultColor = data.colorColumns.length ? data.colorColumns[0] : '';
-  fillSelect(colorSelect, [['', '（不上色）'], ...data.colorColumns.map(c => [c, c === 'family' ? '家族勢力' : c])], defaultColor);
+  fillSelect(colorSelect, [['', '（不上色）'], ...data.colorColumns.map(c => [c, c])], defaultColor);
 
   // ── 大小與顏色的對應 ──
   function range(column) {
@@ -119,7 +119,6 @@
   }
 
   function categoryColors(column) {
-    if (column === 'family') return {'岐山溫氏':'#ff9999','蘭陵金氏':'#e9d96b','姑蘇藍氏':'#a9c9ed','雲夢江氏':'#e4b0eb','清河聶氏':'#a4dfb0','清修散人':'#d5eab4','其他':'#c9cdd3'};
     const colors = {}; let i = 0;
     data.categoryOrder[column].forEach(c => {
       colors[c] = c === OTHER ? OTHER_COLOR : c === MISSING ? MISSING_COLOR : PALETTE[i++ % PALETTE.length];
@@ -171,15 +170,15 @@
     const node = data.nodes.find(n => n.id === nodeId);
     if (!node) { infoBox.textContent = '點選節點可以查看它的所有資料。'; return; }
     infoBox.replaceChildren(el('strong', null, node.label),
-      ...Object.entries(node.values).map(([k, v]) => el('div', null, (k === 'family' ? '家族勢力' : k) + '：' + fmt(v))), el('strong', null, '人物關係'), ...data.edges.filter(e => e.from === nodeId || e.to === nodeId).map(e => el('div', null, (data.nodes.find(n => n.id === (e.from === nodeId ? e.to : e.from))?.label || '') + '：' + e.label)));
+      ...Object.entries(node.values).map(([k, v]) => el('div', null, k + '：' + fmt(v))));
   }
 
   // ── 【功能 2】Ego-network 過濾：點擊節點時只保留自己、鄰居與相連的邊 ──
   function filterEgoNetwork(selectedId) {
     if (!selectedId) {
       // 未選取任何節點時，全部顯示
-      nodes.update(data.nodes.map(n => ({ id: n.id, hidden: !visibleIds.has(n.id) })));
-      edges.update(data.edges.map(e => ({ id: e.id, hidden: !visibleEdgeIds.has(e.id) })));
+      nodes.update(data.nodes.map(n => ({ id: n.id, hidden: false })));
+      edges.update(data.edges.map(e => ({ id: e.id, hidden: false })));
       return;
     }
 
@@ -193,13 +192,13 @@
     // 只顯示 Ego-network 內的節點，其餘隱藏
     nodes.update(data.nodes.map(n => ({
       id: n.id,
-      hidden: !egoNodeIds.has(n.id) || !visibleIds.has(n.id)
+      hidden: !egoNodeIds.has(n.id)
     })));
 
     // 只顯示兩端都在 Ego-network 內的邊（包含中心點與鄰居之間、以及鄰居彼此之間的連線）
     edges.update(data.edges.map(e => ({
       id: e.id,
-      hidden: !visibleEdgeIds.has(e.id) || !(egoNodeIds.has(e.from) && egoNodeIds.has(e.to))
+      hidden: !(egoNodeIds.has(e.from) && egoNodeIds.has(e.to))
     })));
   }
 
@@ -216,7 +215,7 @@
     physics: false,
     interaction: { dragNodes:true, dragView:true, zoomView:true, hover:true },
     nodes: { shape:'dot', borderWidth:1.5, font:{ size:15, color:'#263445' } },
-    edges: { font:{size:13, align:'middle', color:'#333333', strokeWidth:3, strokeColor:'#ffffff'}, color:{color:'#b6c4d2',highlight:'#7297b7'}, width:1.4, smooth:false, arrows: { to: { enabled: data.directed } } }
+    edges: { color:{color:'#b6c4d2',highlight:'#7297b7'}, width:1.4, smooth:false, arrows: { to: { enabled: data.directed } } }
   });
 
   function refresh() {
@@ -263,16 +262,6 @@
     filterEgoNetwork(null);
   });
 
-  const search = document.getElementById('person-search');
-  const list = document.getElementById('person-list');
-  data.nodes.forEach(n => { const o = document.createElement('option'); o.value = n.label; list.append(o); });
-  document.getElementById('find-person').onclick = () => {
-    const n = data.nodes.find(n => n.label === search.value.trim()) || data.nodes.find(n => search.value.trim() && n.label.includes(search.value.trim()));
-    if (!n) { infoBox.textContent = '找不到人物'; return; }
-    if (nodes.get(n.id).hidden) { infoBox.textContent = '人物目前被隱藏，請先重設過濾或點擊空白處。'; return; }
-    network.selectNodes([n.id]); displaySelection(n.id); filterEgoNetwork(n.id); network.focus(n.id,{scale:1,animation:true});
-  };
-  document.getElementById('show-relations').onchange = ev => edges.update(data.edges.map(e => ({id:e.id,label:ev.target.checked ? e.label : ''})));
   refresh();
 
 
@@ -287,7 +276,6 @@
   const allNodes = data.nodes.slice();
   const allEdges = data.edges.slice();
 
-  let visibleEdgeIds = new Set(allEdges.map(e => e.id));
   let visibleIds = new Set(
       allNodes.map(n => n.id)
   );
@@ -355,8 +343,6 @@
       const keptEdgeIds = new Set(
           keptEdges.map(e => e.id)
       );
-
-      visibleEdgeIds = keptEdgeIds;
 
       // 隱藏不符合條件的節點
       nodes.update(allNodes.map(n => ({
